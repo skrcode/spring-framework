@@ -247,13 +247,7 @@ final class SubscriberInputStream<T> extends InputStream implements Flow.Subscri
 			return next[this.position++] & 0xFF;
 		}
 		catch (Throwable ex) {
-			this.closed = true;
-			requiredSubscriber().cancel();
-			cleanAndFinalize();
-			if (ex instanceof IOException ioEx) {
-				throw ioEx;
-			}
-			throw Exceptions.propagate(ex);
+			throw handleReadError(ex);
 		}
 		finally {
 			this.lock.unlock();
@@ -308,17 +302,27 @@ final class SubscriberInputStream<T> extends InputStream implements Flow.Subscri
 			return len;
 		}
 		catch (Throwable ex) {
-			this.closed = true;
-			requiredSubscriber().cancel();
-			cleanAndFinalize();
-			if (ex instanceof IOException ioEx) {
-				throw ioEx;
-			}
-			throw Exceptions.propagate(ex);
+			throw handleReadError(ex);
 		}
 		finally {
 			this.lock.unlock();
 		}
+	}
+
+	/**
+	 * Mark this stream closed, cancel the subscription, release stored buffers,
+	 * and translate the given exception into one that a {@code read} method can
+	 * throw: an {@link IOException} is rethrown as-is, anything else is wrapped
+	 * via {@link Exceptions#propagate}.
+	 */
+	private RuntimeException handleReadError(Throwable ex) throws IOException {
+		this.closed = true;
+		requiredSubscriber().cancel();
+		cleanAndFinalize();
+		if (ex instanceof IOException ioEx) {
+			throw ioEx;
+		}
+		throw Exceptions.propagate(ex);
 	}
 
 	byte[] getNextOrAwait() throws InterruptedIOException {
